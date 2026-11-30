@@ -2,7 +2,7 @@
 
 import { fetchOrganizerName } from "@/components/dashboard/dashboard-api";
 import DataFetchError from "@/components/dashboard/DataFetchError";
-import NewEventForm from "@/components/dashboard/NewEventForm";
+import CreateEventWizard from "@/components/dashboard/CreateEventWizard";
 import { WizardSkeleton } from "@/components/dashboard/Skeletons";
 import { useServerData } from "@/components/dashboard/useServerData";
 
@@ -24,8 +24,9 @@ export default function NewEventLoader({
   if (!loaded || !data) return <WizardSkeleton />;
 
   return (
-    <NewEventForm
+    <CreateEventWizard
       organizerName={data.name}
+      phoneVerified={data.phoneVerified}
       categoryIcons={categoryIcons}
       promotionPrice={promotionPrice}
     />

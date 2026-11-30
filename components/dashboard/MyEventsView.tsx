@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { sileo } from "sileo";
 import EventsHeatmap from "@/components/dashboard/EventsHeatmap";
+import TicketPdfButton from "@/components/dashboard/TicketPdfButton";
 import { confirm } from "@/components/ui/confirm";
 import { cancelRegistration, deleteEvent, toggleReminder } from "@/app/actions/events";
 import { eventImageUrl } from "@/lib/event-images";
@@ -40,14 +41,17 @@ const dangerButton =
 type CoverData = { images: string[]; gradient: string; jd: number; jm: number };
 
 /**
- * The small date tile on a card. When the organizer added photos the first
- * one becomes the tile's cover; the gradient stays underneath as a fallback
- * and for events with no photos. The dark wash keeps the date legible.
+ * The date cover: a full-width banner on phones, and the compact date tile
+ * from `sm` up. When the organizer added photos the first one becomes the
+ * cover; the gradient stays underneath as a fallback and for events with no
+ * photos. The dark wash keeps the date legible at both sizes.
  */
 function EventDateCover({ event }: { event: CoverData }) {
   const cover = event.images[0];
   return (
-    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl sm:h-20 sm:w-20">
+    /* On phones the cover fills the top of the card, edge to edge; from `sm`
+       up it goes back to the original 80px tile. */
+    <div className="relative -mx-4 -mt-4 h-36 w-[calc(100%+2rem)] shrink-0 overflow-hidden rounded-t-2xl sm:mx-0 sm:mt-0 sm:h-20 sm:w-20 sm:rounded-xl">
       <div className={`absolute inset-0 bg-gradient-to-br ${event.gradient}`} />
       {cover && (
         <Image
@@ -55,14 +59,18 @@ function EventDateCover({ event }: { event: CoverData }) {
           alt=""
           fill
           unoptimized
-          sizes="(max-width: 640px) 64px, 80px"
+          sizes="(max-width: 640px) 100vw, 80px"
           className="object-cover"
         />
       )}
       <div className={`absolute inset-0 ${cover ? "bg-black/40" : "bg-black/10"}`} />
       <div className="absolute inset-0 flex flex-col items-center justify-center text-white">
-        <span className="text-lg font-extrabold leading-none">{toFa(event.jd)}</span>
-        <span className="mt-1 text-[10px] font-bold">{shamsiMonths[event.jm - 1].label}</span>
+        <span className="text-3xl font-extrabold leading-none drop-shadow sm:text-lg">
+          {toFa(event.jd)}
+        </span>
+        <span className="mt-1 text-xs font-bold drop-shadow sm:text-[10px]">
+          {shamsiMonths[event.jm - 1].label}
+        </span>
       </div>
     </div>
   );
@@ -147,13 +155,6 @@ export default function MyEventsView({ hosted, enrolled, onChanged }: MyEventsVi
     });
   }
 
-  function showTicket(event: EnrolledEvent) {
-    sileo.info({
-      title: "بلیت رویداد",
-      description: `کد بلیت «${event.title}»: ${event.ticket ? toFa(event.ticket) : "—"}`,
-    });
-  }
-
   function countFor(option: Tab): number {
     return option === TABS[0] ? hosted.length : enrolled.length;
   }
@@ -229,7 +230,7 @@ export default function MyEventsView({ hosted, enrolled, onChanged }: MyEventsVi
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97 }}
                   transition={{ duration: 0.22, ease: "easeOut" }}
-                  className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-md dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
+                  className="grid grid-cols-1 gap-x-4 gap-y-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-md dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
                 >
                   {/* Date cover */}
                   <EventDateCover event={event} />
@@ -367,7 +368,7 @@ export default function MyEventsView({ hosted, enrolled, onChanged }: MyEventsVi
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97 }}
                   transition={{ duration: 0.22, ease: "easeOut" }}
-                  className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-md dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
+                  className="grid grid-cols-1 gap-x-4 gap-y-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-md dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center"
                 >
                   {/* Date cover */}
                   <EventDateCover event={event} />
@@ -454,9 +455,10 @@ export default function MyEventsView({ hosted, enrolled, onChanged }: MyEventsVi
                       </>
                     )}
                     {event.ticket && (
-                      <button type="button" onClick={() => showTicket(event)} className={ghostButton}>
-                        مشاهده بلیت
-                      </button>
+                      <TicketPdfButton
+                        registrationId={event.registrationId}
+                        className={ghostButton}
+                      />
                     )}
                     <Link href={`/events/${event.slug}`} className={ghostButton}>
                       <span className="inline-flex items-center gap-1.5">

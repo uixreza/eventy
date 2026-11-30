@@ -43,6 +43,32 @@ export function normalizePhone(value: string | null | undefined): string | null 
   return /^09\d{9}$/.test(digits) ? digits : null;
 }
 
+/**
+ * Only internal dashboard/console destinations may survive a `next` query or
+ * an OAuth `callbackUrl`. Anything else falls back to the dashboard, so a
+ * sign-in link can never become an open redirect.
+ */
+export function safeDestination(raw: string | null | undefined): string {
+  if (!raw) return "/dashboard";
+
+  let value = raw;
+  try {
+    value = decodeURIComponent(raw);
+  } catch {
+    return "/dashboard";
+  }
+
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
+    return "/dashboard";
+  }
+
+  const pathname = value.split("?")[0];
+  const allowed = ["/dashboard", "/console"].some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  return allowed ? value : "/dashboard";
+}
+
 /** Collapse runs of whitespace and trim — what we store as the display name. */
 export function normalizeName(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();

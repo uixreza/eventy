@@ -5,18 +5,20 @@
 @theme inline {
   --font-sans: var(--font-morabba), "Vazirmatn", "Tahoma", ui-sans-serif,
     system-ui, sans-serif;
-  --color-canvas: #f8f9ff;
+  --color-canvas: var(--app-canvas);
 }
 
-/* Light/dark page canvas + ink. `html.dark` outranks any `:root` value the
-   theme layer emits, so the switch always wins when next-themes adds the class. */
+/* Light/dark page canvas + ink. The theme utility inlines its value, so it
+   must point at a variable that `html.dark` can override. */
 :root {
-  --color-canvas: #f8f9ff;
+  --app-canvas: #f8f9ff;
+  --color-canvas: var(--app-canvas);
   --color-ink: #0f172a;
 }
 
 html.dark {
-  --color-canvas: #0f172a;
+  --app-canvas: #0f172a;
+  --color-canvas: var(--app-canvas);
   --color-ink: #e2e8f0;
   color-scheme: dark;
 }

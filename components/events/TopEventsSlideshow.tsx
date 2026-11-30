@@ -7,6 +7,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Clock, MapPin, Pin, Sparkles } fr
 import { eventStatusMeta } from "@/lib/data";
 import type { EventCard } from "@/lib/event-types";
 import { eventImageUrl } from "@/lib/event-images";
+import { eventHref } from "@/lib/event-url";
 import { faPrice, toFa } from "@/lib/utils";
 
 /** Auto-advance delay for the top-events banner. */
@@ -146,7 +147,7 @@ export default function TopEventsSlideshow({ events }: { events: EventCard[] }) 
 
                 <h2 className="mt-3 line-clamp-2 max-w-3xl text-xl font-extrabold leading-8 text-white sm:text-2xl sm:leading-9 lg:text-3xl lg:leading-11">
                   <Link
-                    href={`/events/${event.slug}`}
+                    href={eventHref(event.slug, event.token)}
                     className="rounded-lg decoration-white/60 underline-offset-4 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                   >
                     {event.title}
@@ -178,7 +179,7 @@ export default function TopEventsSlideshow({ events }: { events: EventCard[] }) 
                 </div>
 
                 <Link
-                  href={`/events/${event.slug}`}
+                  href={eventHref(event.slug, event.token)}
                   className="mt-4 inline-flex w-fit items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 shadow-md transition-all duration-200 hover:bg-blue-600 hover:text-white active:scale-[0.98] sm:text-sm"
                 >
                   جزئیات رویداد

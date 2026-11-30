@@ -1,13 +1,18 @@
 "use server";
 
 import { randomInt } from "node:crypto";
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import {
   OTP_LENGTH,
   OTP_MAX_ATTEMPTS,
   OTP_TTL_SECONDS,
   RESEND_SECONDS,
+  isValidBirthDate,
+  isValidName,
+  isValidNationalId,
   normalizeDigits,
+  normalizeName,
   normalizePhone,
   type OtpRequestResult,
   type OtpVerifyResult,
@@ -101,7 +106,7 @@ export async function verifyOtp(rawPhone: string, rawCode: string): Promise<OtpV
      code is ever stamped for it. */
   const account = await prisma.user.findUnique({
     where: { phone },
-    select: { bannedAt: true },
+    select: { id: true, bannedAt: true },
   });
   if (account?.bannedAt) {
     return { ok: false, error: BANNED_ERROR };
@@ -141,5 +146,100 @@ export async function verifyOtp(rawPhone: string, rawCode: string): Promise<OtpV
   }
 
   await prisma.otpCode.update({ where: { id: otp.id }, data: { verifiedAt: new Date() } });
+
+  /* Settings verifies a phone the user already has — no new session is minted
+     there, so the proof has to land on the user row itself. `getSession()`
+     re-reads this column, which is what gates event creation immediately. */
+  if (account) {
+    await prisma.user.update({
+      where: { id: account.id },
+      data: { phoneVerified: true },
+    });
+  }
+
+  return { ok: true };
+}
+
+/** Everything the Google → phone/profile handoff needs from the browser. */
+export type GoogleSignupInput = {
+  onboardingToken: string;
+  phone: string;
+  name: string;
+  nationalId: string;
+  birthDate: string;
+};
+
+export type GoogleSignupResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Completes a fresh Google sign-in: store the phone and profile the user just
+ * entered, but deliberately leave `phoneVerified` false. No code is issued
+ * or checked here — the user proves the number later from settings.
+ *
+ * The token comes from the session's JWT and the row behind it is written by
+ * the server during the OAuth callback, so a client cannot invent a profile.
+ */
+export async function completeGoogleSignup(
+  input: GoogleSignupInput,
+): Promise<GoogleSignupResult> {
+  const session = await auth();
+  if (!session?.user?.googleOnboarding || session.user.googleOnboarding !== input.onboardingToken) {
+    return { ok: false, error: "نشست ثبت نام Google معتبر نیست؛ دوباره وارد شوید." };
+  }
+
+  const onboarding = await prisma.googleOnboarding.findUnique({
+    where: { token: input.onboardingToken },
+  });
+  if (!onboarding || onboarding.consumedAt || onboarding.expiresAt.getTime() <= Date.now()) {
+    return { ok: false, error: "زمان تکمیل ثبت نام تمام شد؛ دوباره با Google وارد شوید." };
+  }
+
+  const phone = normalizePhone(input.phone);
+  if (!phone) {
+    return { ok: false, error: "شماره موبایل معتبر نیست. شماره را به صورت ۰۹۱۲۳۴۵۶۷۸۹ وارد کنید." };
+  }
+
+  const name = normalizeName(input.name);
+  const nationalId = normalizeDigits(input.nationalId);
+  const birthDate = input.birthDate;
+
+  if (!isValidName(name)) {
+    return { ok: false, error: "نام و نام خانوادگی را کامل و حداقل ۳ حرفی وارد کنید." };
+  }
+  if (!isValidNationalId(nationalId)) {
+    return { ok: false, error: "کد ملی ۱۰ رقمی را بدون خط تیره وارد کنید." };
+  }
+  if (!isValidBirthDate(birthDate)) {
+    return { ok: false, error: "تاریخ تولد را بهدرستی انتخاب کنید." };
+  }
+
+  const existing = await prisma.user.findUnique({ where: { phone } });
+  if (existing) {
+    /* Retry after a failed sign-in is harmless when it is the same Google
+       account; a number owned by someone else must never be taken over. */
+    if (existing.googleId === onboarding.sub) return { ok: true };
+    return {
+      ok: false,
+      error: "این شماره موبایل متعلق به حساب دیگری است؛ با ورود تلفنی وارد شوید.",
+    };
+  }
+
+  try {
+    await prisma.user.create({
+      data: {
+        phone,
+        googleId: onboarding.sub,
+        email: onboarding.email,
+        name,
+        nationalId,
+        birthDate: new Date(`${birthDate}T00:00:00.000Z`),
+        /* Intentionally not verified — settings must request an OTP. */
+        phoneVerified: false,
+      },
+    });
+  } catch {
+    return { ok: false, error: "ثبت اطلاعات ممکن نشد؛ دوباره تلاش کنید." };
+  }
+
   return { ok: true };
 }

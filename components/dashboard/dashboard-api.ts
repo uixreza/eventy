@@ -70,8 +70,14 @@ export function fetchProfile() {
   return getJson<SettingsInitial>("/api/dashboard/profile");
 }
 
+export type OrganizerData = {
+  name: string;
+  /** False for Google sign-ups until an OTP is typed in settings. */
+  phoneVerified: boolean;
+};
+
 export function fetchOrganizerName() {
-  return getJson<{ name: string }>("/api/dashboard/organizer");
+  return getJson<OrganizerData>("/api/dashboard/organizer");
 }
 
 export function fetchEventForEdit(eventId: string) {

@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import Google from "next-auth/providers/google";
 import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -13,10 +15,16 @@ import {
 /**
  * NextAuth (Auth.js v5) config.
  *
- * There is no password: the only credential is a one-time code sent to the
- * phone number. The code is checked by the `verifyOtp` server action, which
- * stamps it; `authorize` then requires that stamp before it will mint a
- * session, and consumes the code so it can never be replayed.
+ * Phone sign-in is a one-time code: `verifyOtp` stamps the code, `authorize`
+ * requires that stamp and consumes it, and the OTP can never be replayed.
+ *
+ * Google sign-in is a second door to the same `User` table. A brand-new Google
+ * account has no local row yet, so its OAuth profile is parked in a
+ * short-lived `GoogleOnboarding` row and the session carries only that token.
+ * The user completes the phone/profile step, then a single-use credentials
+ * sign-in swaps the pending session for one tied to the real local user. The
+ * phone is stored as entered but is **not** treated as proven — `phoneVerified`
+ * stays false until an OTP is typed in settings.
  */
 
 type Profile = { name: string; nationalId: string; birthDate: Date };
@@ -38,14 +46,30 @@ function readProfile(credentials: Record<string, unknown> | undefined): Profile 
   return { name, nationalId, birthDate: new Date(`${birthDate}T00:00:00.000Z`) };
 }
 
+/** How long a fresh Google handoff may sit unfinished. */
+const GOOGLE_ONBOARDING_TTL_MS = 10 * 60 * 1000;
+
+const googleId = process.env.AUTH_GOOGLE_ID ?? process.env.GOOGLE_CLIENT_ID;
+const googleSecret = process.env.AUTH_GOOGLE_SECRET ?? process.env.GOOGLE_CLIENT_SECRET;
+const googleProvider = googleId && googleSecret ? [Google({ clientId: googleId, clientSecret: googleSecret })] : [];
+
 declare module "next-auth" {
   interface Session {
-    user: { id: string; role: Role } & DefaultSession["user"];
+    user: {
+      id: string;
+      role: Role;
+      /** False until an OTP proved the number; gates event creation. */
+      phoneVerified: boolean;
+      /** Present only while a Google sign-in still needs its phone step. */
+      googleOnboarding?: string;
+    } & DefaultSession["user"];
   }
 
   interface User {
     role: Role;
     phone: string;
+    phoneVerified?: boolean;
+    googleOnboarding?: string;
   }
 }
 
@@ -53,6 +77,8 @@ declare module "next-auth/jwt" {
   interface JWT {
     id: string;
     role: Role;
+    phoneVerified?: boolean;
+    googleOnboarding?: string;
   }
 }
 
@@ -69,8 +95,45 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         name: { label: "نام و نام خانوادگی", type: "text" },
         nationalId: { label: "کد ملی", type: "text" },
         birthDate: { label: "تاریخ تولد", type: "date" },
+        onboardingToken: { label: "توکن تکمیل ثبت نام", type: "text" },
       },
       authorize: async (credentials) => {
+        /* ── Google handoff: no OTP, but the token must be server-issued and
+           it must match the phone/local row it is trying to sign into. ──── */
+        if (credentials?.mode === "google-complete") {
+          const phone = normalizeDigits(asString(credentials.phone));
+          const token = asString(credentials.onboardingToken);
+          if (!/^09\d{9}$/.test(phone) || !token) return null;
+
+          const onboarding = await prisma.googleOnboarding.findUnique({
+            where: { token },
+          });
+          if (
+            !onboarding ||
+            onboarding.consumedAt ||
+            onboarding.expiresAt.getTime() <= Date.now()
+          ) {
+            return null;
+          }
+
+          const user = await prisma.user.findUnique({ where: { phone } });
+          if (!user || user.googleId !== onboarding.sub || user.bannedAt) return null;
+
+          await prisma.googleOnboarding.update({
+            where: { id: onboarding.id },
+            data: { consumedAt: new Date() },
+          });
+
+          return {
+            id: user.id,
+            name: user.name,
+            phone: user.phone,
+            role: user.role,
+            phoneVerified: user.phoneVerified,
+          };
+        }
+
+        /* ── Phone + OTP flow ───────────────────────────────────────────── */
         const phone = normalizeDigits(asString(credentials?.phone));
         if (!/^09\d{9}$/.test(phone)) return null;
 
@@ -95,7 +158,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
           if (!user) {
             try {
-              user = await prisma.user.create({ data: { phone, ...profile } });
+              user = await prisma.user.create({
+                data: { phone, ...profile, phoneVerified: true },
+              });
             } catch {
               /* Two tabs finished signup at once — the winner's row is the
                  account, so fall back to reading it. */
@@ -112,27 +177,99 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
            minted for a blocked account. */
         if (user.bannedAt) return null;
 
+        /* A typed OTP is proof of this number, even for an account that got
+           here through Google without one. */
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { phoneVerified: true },
+        });
+
         await prisma.otpCode.update({
           where: { id: otp.id },
           data: { consumedAt: new Date() },
         });
 
-        return { id: user.id, name: user.name, phone: user.phone, role: user.role };
+        return {
+          id: user.id,
+          name: user.name,
+          phone: user.phone,
+          role: user.role,
+          phoneVerified: true,
+        };
       },
     }),
+    ...googleProvider,
   ],
   callbacks: {
-    jwt({ token, user }) {
+    /* A banned Google account is refused before a pending session exists. */
+    async signIn({ account }) {
+      if (account?.provider !== "google") return true;
+      const sub = account.providerAccountId;
+      if (!sub) return false;
+      const user = await prisma.user.findUnique({
+        where: { googleId: sub },
+        select: { bannedAt: true },
+      });
+      return !user?.bannedAt;
+    },
+    async jwt({ token, user, account, profile }) {
+      /* First leg of Google sign-in: either an existing linked account or a
+         short-lived handoff row. This runs once with `account` present; on
+         later session reads the token is simply passed through. */
+      if (account?.provider === "google") {
+        const sub = account.providerAccountId || asString((profile as { sub?: string })?.sub);
+        if (!sub) return token;
+
+        const existing = await prisma.user.findUnique({
+          where: { googleId: sub },
+          select: { id: true, name: true, role: true, phoneVerified: true, bannedAt: true },
+        });
+
+        if (existing && !existing.bannedAt) {
+          token.id = existing.id;
+          token.role = existing.role;
+          token.name = existing.name;
+          token.phoneVerified = existing.phoneVerified;
+          token.googleOnboarding = undefined;
+          return token;
+        }
+
+        if (existing?.bannedAt) return token;
+
+        const onboarding = await prisma.googleOnboarding.create({
+          data: {
+            token: randomUUID(),
+            sub,
+            email: typeof user?.email === "string" ? user.email : null,
+            name: normalizeName(asString(user?.name)) || null,
+            expiresAt: new Date(Date.now() + GOOGLE_ONBOARDING_TTL_MS),
+          },
+        });
+
+        token.id = "";
+        token.role = "USER";
+        token.name = user?.name ?? null;
+        token.phoneVerified = false;
+        token.googleOnboarding = onboarding.token;
+        return token;
+      }
+
+      /* Credentials sign-in — either the phone/OTP path or the Google
+         completion path — always replaces any pending handoff. */
       if (user?.id) {
         token.id = user.id;
         token.role = user.role;
         token.name = user.name;
+        token.phoneVerified = user.phoneVerified ?? false;
+        token.googleOnboarding = undefined;
       }
       return token;
     },
     session({ session, token }) {
-      session.user.id = token.id;
-      session.user.role = token.role;
+      session.user.id = token.id ?? "";
+      session.user.role = token.role ?? "USER";
+      session.user.phoneVerified = token.phoneVerified ?? false;
+      session.user.googleOnboarding = token.googleOnboarding;
       session.user.name = token.name ?? null;
       return session;
     },

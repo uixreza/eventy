@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { toJalaali } from "jalaali-js";
 import { cacheLife } from "next/cache";
-import { ArrowLeft, CalendarSearch, Heart, Sparkles, Ticket } from "lucide-react";
+import { ArrowLeft, CalendarSearch, Heart, Phone, Sparkles, Ticket } from "lucide-react";
 import { BrandMark } from "./BrandMark";
-import { toFa } from "@/lib/utils";
+import { getPublicSupportPhone } from "@/lib/site-config";
+import { normalizeDigits, toFa } from "@/lib/utils";
 
 /**
  * The current Jalali year, for the copyright line.
@@ -56,6 +57,8 @@ const footerOrbitRings = [280, 460, 640, 820];
 
 export default async function SiteFooter() {
   const year = await currentJalaliYear();
+  const supportPhone = await getPublicSupportPhone();
+  const supportPhoneHref = `tel:${normalizeDigits(supportPhone)}`;
 
   return (
     <footer className="relative overflow-hidden border-t border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -202,12 +205,23 @@ export default async function SiteFooter() {
         <div className="border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-col items-center justify-between gap-3 py-5 text-xs text-slate-400 sm:flex-row dark:text-slate-500">
             <p>© {toFa(year)} Kooja — تمامی حقوق محفوظ است.</p>
-            <Link
-              href="/rules"
-              className="font-bold transition-colors duration-200 hover:text-blue-600 dark:hover:text-blue-400"
-            >
-              قوانین و مقررات
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-4 sm:justify-end">
+              <a
+                href={supportPhoneHref}
+                aria-label={`تماس با پشتیبانی: ${toFa(supportPhone)}`}
+                className="inline-flex items-center gap-1.5 font-bold transition-colors duration-200 hover:text-blue-600 dark:hover:text-blue-400"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                <span>پشتیبانی:</span>
+                <span dir="ltr">{toFa(supportPhone)}</span>
+              </a>
+              <Link
+                href="/rules"
+                className="font-bold transition-colors duration-200 hover:text-blue-600 dark:hover:text-blue-400"
+              >
+                قوانین و مقررات
+              </Link>
+            </div>
           </div>
         </div>
       </div>

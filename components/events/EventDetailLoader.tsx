@@ -6,20 +6,20 @@ import DataFetchError from "@/components/dashboard/DataFetchError";
 import { useServerData } from "@/components/dashboard/useServerData";
 import EnrollButton from "./EnrollButton";
 import EventDetail from "./EventDetail";
-import { fetchEventBySlug } from "./events-api";
+import { fetchEventByToken } from "./events-api";
 import { EventDetailSkeleton } from "./EventsSkeletons";
 
 /**
- * Loads one event by its slug on every visit to `/events/[slug]` — booking
- * card included, since `GET /api/events/[slug]` reads the session too and
- * arrives with the visitor's own ticket.
+ * Loads one event by its short token on every visit to `/e/[token]` — booking
+ * card included, since `GET /api/e/[token]` reads the session too and arrives
+ * with the visitor's own ticket.
  *
- * A slug the API answers with `null` becomes a client-side not-found card,
- * the same way the edit form does it: `notFound()` only runs on the server,
- * and this page's rows are fetched by the browser.
+ * The Server Component has already validated the token and confirmed the row
+ * exists; `null` from the API here only means the event stopped being public
+ * between the two requests, which becomes a client-side not-found card.
  */
-export default function EventDetailLoader({ slug }: { slug: string }) {
-  const { data, loaded, failed, reload } = useServerData(() => fetchEventBySlug(slug));
+export default function EventDetailLoader({ token }: { token: string }) {
+  const { data, loaded, failed, reload } = useServerData(() => fetchEventByToken(token));
 
   if (failed) return <DataFetchError onRetry={reload} />;
   if (!loaded) return <EventDetailSkeleton />;

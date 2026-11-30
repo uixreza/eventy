@@ -17,7 +17,7 @@ export async function GET() {
 
   const profile = await prisma.user.findUnique({
     where: { id: userId },
-    select: { name: true, phone: true, nationalId: true, birthDate: true },
+    select: { name: true, phone: true, nationalId: true, birthDate: true, phoneVerified: true },
   });
   /* A session without a row is not a signed-in user anymore. */
   if (!profile) {
@@ -35,5 +35,6 @@ export async function GET() {
     phone: profile.phone,
     nationalId: profile.nationalId,
     birth: { year: birth.jy, month: birth.jm, day: birth.jd },
+    phoneVerified: profile.phoneVerified,
   });
 }

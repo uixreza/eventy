@@ -635,7 +635,7 @@ export function ConsoleTicketsSkeleton() {
   );
 }
 
-/** The `/console/settings` page: the live prices card and its mock shell. */
+/** The `/console/settings` page: the two database-backed cards and their shell. */
 export function ConsoleSettingsSkeleton() {
   return (
     <div role="status" aria-label="در حال بارگذاری تنظیمات" className="space-y-6">
@@ -662,8 +662,23 @@ export function ConsoleSettingsSkeleton() {
         </div>
       </div>
 
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <Sk className="h-4 w-32 rounded-md" />
+        <Sk className="mt-2 h-3 w-72 max-w-full rounded-md" />
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <Sk className="h-3.5 w-24 rounded-md" />
+            <Sk className="mt-2 h-10 w-full rounded-xl" />
+          </div>
+          <div>
+            <Sk className="h-3.5 w-40 rounded-md" />
+            <Sk className="mt-2 h-10 w-full rounded-xl" />
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-6 xl:grid-cols-2">
-        {[0, 1, 2, 3].map((card) => (
+        {[0, 1].map((card) => (
           <div
             key={card}
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"

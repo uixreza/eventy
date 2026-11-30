@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import { connection } from "next/server";
+import { createSeoMetadata } from "@/lib/seo";
 import {
   BadgeCheck,
   CalendarX2,
@@ -13,11 +14,13 @@ import {
 } from "lucide-react";
 import { toFa } from "@/lib/utils";
 
-export const metadata: Metadata = {
+export const metadata = createSeoMetadata({
   title: "قوانین و مقررات",
   description:
-    "قوانین و مقررات استفاده از Kooja؛ شرایط ثبت‌نام در رویدادها، بازگشت وجه، مسئولیت برگزارکنندگان و حریم خصوصی کاربران",
-};
+    "قوانین و مقررات Kooja؛ ثبت نام در رویدادها، بازگشت وجه، مسئولیت برگزارکنندگان و حریم خصوصی کاربران.",
+  path: "/rules",
+  keywords: ["قوانین", "مقررات", "حریم خصوصی", "Kooja"],
+});
 
 type RuleSection = {
   id: string;
@@ -135,7 +138,12 @@ const ruleSections: RuleSection[] = [
   },
 ];
 
-export default function RulesPage() {
+/* Public pages render on every request: no static shell, no prerendered HTML. */
+export const instant = false;
+
+export default async function RulesPage() {
+  await connection();
+
   return (
     <div className="mx-auto max-w-4xl px-4 pb-16 pt-28 sm:px-6 sm:pt-32 lg:px-8">
       {/* ── Page heading ─────────────────────────────────────── */}

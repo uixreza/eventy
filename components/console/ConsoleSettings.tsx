@@ -4,9 +4,15 @@ import { useState } from "react";
 import { Crown, Loader2, LockKeyhole, RotateCcw, Save, ShieldCheck } from "lucide-react";
 import { sileo } from "sileo";
 import { savePromotionPrice } from "@/app/actions/pricing";
+import { saveSiteConfig } from "@/app/actions/site-config";
 import { MAX_SITE_PRICE, type SitePricingData } from "@/lib/pricing-types";
+import {
+  MAX_JOIN_NUMBER,
+  MIN_JOIN_NUMBER,
+  isValidSupportPhone,
+  type SiteConfigData,
+} from "@/lib/site-config-types";
 import { faNumber, faPrice, normalizeDigits } from "@/lib/utils";
-import { MOCK_CLASS } from "./mock";
 
 const cardClass =
   "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900";
@@ -25,29 +31,12 @@ type ToggleDef = {
 /** Platform-wide switches — grouped so each card reads as one concern. */
 const toggleGroups: { title: string; toggles: ToggleDef[] }[] = [
   {
-    title: "ثبت‌نام و کاربران",
-    toggles: [
-      {
-        key: "signup",
-        label: "ثبت‌نام با شماره موبایل",
-        description: "ورود و ثبت‌نام کاربران جدید با کد تأیید پیامکی فعال باشد.",
-        on: true,
-      },
-      {
-        key: "review",
-        label: "تأیید دستی کاربران",
-        description: "کاربران جدید قبل از ایجاد رویداد، در انتظار تأیید مدیریت بمانند.",
-        on: false,
-      },
-    ],
-  },
-  {
     title: "رویدادها",
     toggles: [
       {
         key: "autoApprove",
         label: "انتشار خودکار رویدادها",
-        description: "رویدادهای ساخته‌شده بدون بررسی، بلافاصله منتشر شوند.",
+        description: "رویدادهای ساخته\u200cشده بدون بررسی، بلافاصله منتشر شوند.",
         on: false,
       },
       {
@@ -65,29 +54,12 @@ const toggleGroups: { title: string; toggles: ToggleDef[] }[] = [
     ],
   },
   {
-    title: "پرداخت و بازگشت وجه",
-    toggles: [
-      {
-        key: "refund",
-        label: "بازگشت وجه خودکار",
-        description: "در صورت لغو رویداد، بازگشت وجه بدون تأیید دستی انجام شود.",
-        on: true,
-      },
-      {
-        key: "installment",
-        label: "پرداخت اقساطی",
-        description: "امکان پرداخت شهریه رویدادهای گران‌قیمت به صورت اقساط.",
-        on: false,
-      },
-    ],
-  },
-  {
-    title: "اعلان‌ها",
+    title: "اعلان\u200cها",
     toggles: [
       {
         key: "sms",
         label: "یادآوری پیامکی",
-        description: "یادآوری رویداد، ۲۴ ساعت قبل از آغاز برای ثبت‌نام‌شده‌ها ارسال شود.",
+        description: "یادآوری رویداد، ۲۴ ساعت قبل از آغاز برای ثبت\u200cنام\u200cشده\u200cها ارسال شود.",
         on: true,
       },
       {
@@ -99,7 +71,7 @@ const toggleGroups: { title: string; toggles: ToggleDef[] }[] = [
       {
         key: "marketing",
         label: "پیامک تبلیغاتی",
-        description: "کمپین‌ها و رویدادهای ویژه از طریق پیامک اطلاع‌رسانی شوند.",
+        description: "کمپین\u200cها و رویدادهای ویژه از طریق پیامک اطلاع\u200cرسانی شوند.",
         on: false,
       },
     ],
@@ -109,12 +81,6 @@ const toggleGroups: { title: string; toggles: ToggleDef[] }[] = [
 const initialToggles: Record<string, boolean> = Object.fromEntries(
   toggleGroups.flatMap((group) => group.toggles.map((t) => [t.key, t.on])),
 );
-
-const initialFields = {
-  siteName: "Kooja",
-  supportPhone: "۰۲۱-۹۱۰۰۱۲۳۴",
-  maxCapacity: "۵۰۰",
-};
 
 /** One switch row — knob slides to the inline end (left, RTL) when on. */
 function ToggleRow({
@@ -158,13 +124,20 @@ function ToggleRow({
 
 export default function ConsoleSettings({
   pricing,
+  config,
   onChanged,
 }: {
   pricing: SitePricingData;
+  config: SiteConfigData;
   onChanged: () => void;
 }) {
+  /* Reset returns to the values the database supplied for this mount. */
+  const initialSupportPhone = config.supportPhone;
+  const initialMaxJoinNumber = faNumber(config.maxJoinNumber);
+
   const [toggles, setToggles] = useState<Record<string, boolean>>(initialToggles);
-  const [fields, setFields] = useState(initialFields);
+  const [supportPhone, setSupportPhone] = useState(initialSupportPhone);
+  const [maxJoinNumber, setMaxJoinNumber] = useState(initialMaxJoinNumber);
   const [pending, setPending] = useState(false);
   /* The server supplies grouped Persian digits; typing accepts either script. */
   const [promotionInput, setPromotionInput] = useState(faNumber(pricing.promotionPrice));
@@ -173,9 +146,6 @@ export default function ConsoleSettings({
 
   const setToggle = (key: string, value: boolean) =>
     setToggles((prev) => ({ ...prev, [key]: value }));
-
-  const setField = (key: keyof typeof initialFields, value: string) =>
-    setFields((prev) => ({ ...prev, [key]: value }));
 
   async function handlePriceSave() {
     if (pricePending) return;
@@ -198,7 +168,7 @@ export default function ConsoleSettings({
       }
       sileo.success({
         title: "قیمت ذخیره شد",
-        description: "قیمت جدید در مرحله سوم ثبت رویداد نمایش داده می‌شود.",
+        description: "قیمت جدید در مرحله سوم ثبت رویداد نمایش داده می\u200cشود.",
       });
       onChanged();
     } finally {
@@ -206,31 +176,68 @@ export default function ConsoleSettings({
     }
   }
 
-  function handleSave(event: React.FormEvent) {
+  async function handleConfigSave(event: React.FormEvent) {
     event.preventDefault();
-    /* Mock save — only the price card above writes to the database for now. */
-    setPending(true);
-    window.setTimeout(() => {
-      setPending(false);
-      sileo.success({
-        title: "تنظیمات نمایشی ذخیره شد",
-        description: "قیمت‌ها به صورت جداگانه در دیتابیس ذخیره می‌شوند.",
+    if (pending) return;
+
+    if (!isValidSupportPhone(supportPhone)) {
+      sileo.error({
+        title: "شماره پشتیبانی معتبر نیست",
+        description: "شماره\u200cای با حداقل ۷ رقم وارد کنید.",
       });
-    }, 600);
+      return;
+    }
+
+    const digits = normalizeDigits(maxJoinNumber);
+    const value = Number(digits);
+    if (
+      !digits ||
+      !Number.isSafeInteger(value) ||
+      value < MIN_JOIN_NUMBER ||
+      value > MAX_JOIN_NUMBER
+    ) {
+      sileo.error({
+        title: "حداکثر تعداد شرکت\u200cکنندگان نامعتبر است",
+        description: `عددی بین ${faNumber(MIN_JOIN_NUMBER)} و ${faNumber(MAX_JOIN_NUMBER)} وارد کنید.`,
+      });
+      return;
+    }
+
+    setPending(true);
+    try {
+      const result = await saveSiteConfig({ supportPhone, maxJoinNumber: digits });
+      if (!result.ok) {
+        sileo.error({ title: result.error, description: "دوباره تلاش کنید." });
+        return;
+      }
+      sileo.success({
+        title: "تنظیمات ذخیره شد",
+        description: "شماره پشتیبانی و سقف تعداد شرکت\u200cکنندگان در دیتابیس به\u200cروز شد.",
+      });
+      onChanged();
+    } catch {
+      sileo.error({
+        title: "خطا در برقراری ارتباط",
+        description: "ارتباط با سرور برقرار نشد؛ چند لحظه دیگر دوباره تلاش کنید.",
+      });
+    } finally {
+      setPending(false);
+    }
   }
 
   function handleReset() {
     setToggles(initialToggles);
-    setFields(initialFields);
+    setSupportPhone(initialSupportPhone);
+    setMaxJoinNumber(initialMaxJoinNumber);
     sileo.info({
       title: "تنظیمات بازنشانی شد",
-      description: "مقادیر پیش‌فرض دوباره بارگذاری شدند.",
+      description: "مقادیر ذخیره\u200cشده دوباره بارگذاری شدند.",
     });
   }
 
-  /* The four cards pair up two-by-two; the grid takes any count. */
+  /* The remaining cards pair up two-by-two; the grid takes any count. */
   const cards = toggleGroups.map((group) => (
-    <div key={group.title} className={`${cardClass} ${MOCK_CLASS}`}>
+    <div key={group.title} className={cardClass}>
       <h2 className={headingClass}>{group.title}</h2>
       <ul className="mt-3 space-y-1">
         {group.toggles.map((toggle) => (
@@ -246,8 +253,8 @@ export default function ConsoleSettings({
   ));
 
   return (
-    <form onSubmit={handleSave} className="space-y-6">
-      {/* ── Prices — the only card wired to the database ────── */}
+    <form onSubmit={handleConfigSave} className="space-y-6">
+      {/* ── Prices — the first card wired to the database ───── */}
       <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm dark:border-amber-900/70 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -255,9 +262,9 @@ export default function ConsoleSettings({
               <Crown className="h-5 w-5" />
             </span>
             <div>
-              <h2 className={headingClass}>قیمت‌های سایت</h2>
+              <h2 className={headingClass}>قیمت\u200cهای سایت</h2>
               <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-                قیمت نمایش ویژه رویدادها در مرحله سوم ثبت رویداد استفاده می‌شود.
+                قیمت نمایش ویژه رویدادها در مرحله سوم ثبت رویداد استفاده می\u200cشود.
               </p>
             </div>
           </div>
@@ -267,8 +274,7 @@ export default function ConsoleSettings({
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          {/* Event price: read-only mock, kept visible until it is wired. */}
-          <div className={MOCK_CLASS}>
+          <div>
             <label htmlFor="console-event-price" className={subLabelClass}>
               قیمت ثبت رویداد (موقت)
             </label>
@@ -282,7 +288,7 @@ export default function ConsoleSettings({
               </span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-              فعلاً تغییری روی آن اعمال نمی‌شود.
+              فعلاً تغییری روی آن اعمال نمی\u200cشود.
             </p>
           </div>
 
@@ -311,14 +317,14 @@ export default function ConsoleSettings({
               </span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-              پیشنمایش: {faPrice(Number.isSafeInteger(previewPrice) ? previewPrice : 0)}
+              پیش\u200cنمایش: {faPrice(Number.isSafeInteger(previewPrice) ? previewPrice : 0)}
             </p>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
           <p className="text-[11px] leading-5 text-slate-400 dark:text-slate-500">
-            پس از ذخیره، قیمت جدید بلافاصله در مراحل ثبت رویداد دیده می‌شود.
+            پس از ذخیره، قیمت جدید بلافاصله در مراحل ثبت رویداد دیده می\u200cشود.
           </p>
           <button
             type="button"
@@ -332,22 +338,21 @@ export default function ConsoleSettings({
         </div>
       </section>
 
-      {/* ── General ─────────────────────────────────────────── */}
-      <div className={`${cardClass} ${MOCK_CLASS}`}>
-        <h2 className={headingClass}>اطلاعات عمومی</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      {/* ── Contact and join cap — the second database-backed section ─── */}
+      <section className={`${cardClass} border-blue-200 dark:border-blue-900/70`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <label htmlFor="console-site-name" className={subLabelClass}>
-              نام سامانه
-            </label>
-            <input
-              id="console-site-name"
-              type="text"
-              value={fields.siteName}
-              onChange={(e) => setField("siteName", e.target.value)}
-              className={fieldClass}
-            />
+            <h2 className={headingClass}>اطلاعات عمومی</h2>
+            <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
+              شماره تماس پشتیبانی و سقف تعداد شرکت\u200cکنندگان هر رویداد.
+            </p>
           </div>
+          <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            همگام با دیتابیس
+          </span>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="console-support" className={subLabelClass}>
               تلفن پشتیبانی
@@ -356,40 +361,44 @@ export default function ConsoleSettings({
               id="console-support"
               type="text"
               dir="ltr"
-              value={fields.supportPhone}
-              onChange={(e) => setField("supportPhone", e.target.value)}
+              value={supportPhone}
+              onChange={(e) => setSupportPhone(e.target.value)}
               className={`${fieldClass} text-right tracking-widest`}
             />
           </div>
           <div>
             <label htmlFor="console-capacity" className={subLabelClass}>
-              سقف ظرفیت رویداد (نفر)
+              حداکثر تعداد شرکت\u200cکنندگان رویداد (نفر)
             </label>
             <input
               id="console-capacity"
               type="text"
               inputMode="numeric"
-              value={fields.maxCapacity}
-              onChange={(e) => setField("maxCapacity", e.target.value)}
+              dir="ltr"
+              value={maxJoinNumber}
+              onChange={(e) => setMaxJoinNumber(e.target.value)}
               className={`${fieldClass} text-right`}
             />
+            <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+              بین {faNumber(MIN_JOIN_NUMBER)} و {faNumber(MAX_JOIN_NUMBER)} نفر.
+            </p>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* ── Toggle groups ───────────────────────────────────── */}
       <div className="grid gap-6 xl:grid-cols-2">{cards}</div>
 
       {/* ── Security note ───────────────────────────────────── */}
-      <div className={`${cardClass} flex items-start gap-3 ${MOCK_CLASS}`}>
+      <div className={`${cardClass} flex items-start gap-3`}>
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300">
           <ShieldCheck className="h-5 w-5" />
         </span>
         <div>
           <h2 className={headingClass}>امنیت نشست مدیریتی</h2>
           <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400">
-            نشست شما تا ۳۰ دقیقه عدم فعالیت به‌صورت خودکار منقضی می‌شود؛ ورود دوباره با کد
-            تأیید پیامکی انجام می‌شود. آخرین ورود: امروز، ۰۹:۴۵
+            نشست شما تا ۳۰ دقیقه عدم فعالیت به\u200cصورت خودکار منقضی می\u200cشود؛ ورود دوباره با کد
+            تأیید پیامکی انجام می\u200cشود. آخرین ورود: امروز، ۰۹:۴۵
           </p>
         </div>
       </div>

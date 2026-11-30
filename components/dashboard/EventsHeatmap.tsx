@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { CalendarDays } from "lucide-react";
 import { jalaaliMonthLength, toGregorian, toJalaali } from "jalaali-js";
 import { shamsiMonths, toFa } from "@/lib/utils";
 
@@ -19,8 +20,8 @@ import { shamsiMonths, toFa } from "@/lib/utils";
  * - every sheet is 7 columns wide — the Iranian week, شنبه … جمعه, labelled
  *   with a single letter on the top axis — and one row per week, with the day
  *   number written inside each block;
- * - the sheet's month name sits under it;
- * - today is green, an upcoming day with an event is blue, and every day
+ * - the sheet's month name sits at its top, next to a count of its events;
+ * - today is emerald, an upcoming day with an event is blue, and every day
  *   before today keeps a faded, inert version of those colours;
  * - the strip is a rolling four-month window — the month before the current
  *   one, this month, and the two ahead of it — that slides forward by itself
@@ -45,14 +46,14 @@ const WEEKDAYS = [
   { name: "شنبه", letter: "ش" },
   { name: "یکشنبه", letter: "ی" },
   { name: "دوشنبه", letter: "د" },
-  { name: "سه‌شنبه", letter: "س" },
+  { name: "سهشنبه", letter: "س" },
   { name: "چهارشنبه", letter: "چ" },
   { name: "پنجشنبه", letter: "پ" },
   { name: "جمعه", letter: "ج" },
 ];
 
 /* Legend swatches are fixed-size; grid cells stretch (see DAY_CELL). */
-const SWATCH = "h-4 w-4 rounded-[3px]";
+const SWATCH = "h-3 w-3 rounded-[4px]";
 
 /**
  * Square blocks: the side comes from their `1fr` column, so the sheets fill
@@ -61,15 +62,17 @@ const SWATCH = "h-4 w-4 rounded-[3px]";
  * instead of shrinking the numbers away.
  */
 const DAY_CELL =
-  "flex aspect-square w-full select-none items-center justify-center self-start rounded-[3px] text-[10px] font-bold leading-none";
+  "relative flex aspect-square w-full select-none items-center justify-center self-start rounded-md text-[10px] font-bold leading-none transition-all duration-150";
 
-/* Today is green and an upcoming event day is blue; a day before today is
-   inert and uses the faded variant of the same colour. */
-const EMPTY_STYLE = "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300";
-const EVENT_STYLE = "bg-blue-500 text-white dark:bg-blue-600";
-const TODAY_STYLE = "bg-emerald-500 text-white dark:bg-emerald-500";
-const PAST_EMPTY_STYLE = "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500";
-const PAST_EVENT_STYLE = "bg-blue-200 text-blue-700 dark:bg-blue-900 dark:text-blue-300";
+/* Today is emerald with a soft ring, an upcoming event day is blue, and a
+   day before today keeps a quieter version of the same colour. */
+const EMPTY_STYLE = "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400";
+const EVENT_STYLE =
+  "bg-blue-500 text-white shadow-sm shadow-blue-500/30 ring-1 ring-blue-400/40 dark:bg-blue-600 dark:ring-blue-400/30";
+const TODAY_STYLE =
+  "bg-emerald-500 text-white shadow-sm shadow-emerald-500/30 ring-2 ring-emerald-300 ring-offset-1 ring-offset-white dark:ring-emerald-400/50 dark:ring-offset-slate-900";
+const PAST_EMPTY_STYLE = "bg-slate-50 text-slate-400 dark:bg-slate-800/50 dark:text-slate-600";
+const PAST_EVENT_STYLE = "bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-300";
 
 /** Width of the drag bar under the strip, in px (also its hit area). */
 const TRACK_W = 144;
@@ -212,6 +215,27 @@ export default function EventsHeatmap({ events }: { events: HeatmapEvent[] }) {
     return keys;
   }, [events]);
 
+  /** The titles behind a day, so its tooltip names the event instead of just
+      saying that one exists. */
+  const eventTitles = useMemo(() => {
+    const byDay = new Map<string, string[]>();
+    for (const event of events) {
+      const key = dayKey(event.jy, event.jm, event.jd);
+      byDay.set(key, [...(byDay.get(key) ?? []), event.title]);
+    }
+    return byDay;
+  }, [events]);
+
+  /** Small count badge on each month sheet. */
+  const monthCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const event of events) {
+      const key = `${event.jy}-${event.jm}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [events]);
+
   const months = useMemo(() => (today ? overviewMonths(today) : []), [today]);
 
   const todayKey = today ? dayKey(today.jy, today.jm, today.jd) : null;
@@ -306,155 +330,202 @@ export default function EventsHeatmap({ events }: { events: HeatmapEvent[] }) {
     el.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
   }
 
+  const legend = [
+    { style: EMPTY_STYLE, label: "بدون رویداد" },
+    { style: EVENT_STYLE, label: "رویداد" },
+    { style: TODAY_STYLE, label: "امروز" },
+  ];
+
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-md dark:border-slate-700 dark:bg-slate-900 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            نمای کلی رویدادها
-          </h2>
-          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-            هر ورقه یک ماه و هر خانه یک روز است؛ سبز امروز، آبی روزِ رویداد و روزهای گذشته
-            کمرنگ‌اند.
-          </p>
-        </div>
-
-        {/* Legend */}
-        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500">
-          <span className={`${SWATCH} ${EMPTY_STYLE}`} aria-hidden="true" />
-          <span>بدون رویداد</span>
-          <span className={`${SWATCH} ms-2 ${EVENT_STYLE}`} aria-hidden="true" />
-          <span>رویداد</span>
-          <span className={`${SWATCH} ms-2 ${TODAY_STYLE}`} aria-hidden="true" />
-          <span>امروز</span>
-        </div>
-      </div>
-
-      {/* Strip — filled in after hydration, once `today` is known. */}
-      {today ? (
-        <>
-          <div
-            id={scrollerId}
-            ref={stripRef}
-            onScroll={measure}
-            className="overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            <div className="flex w-full gap-2.5">
-              {months.map((month, index) => {
-                const grid = monthGrid(month);
-                const showYear = index === 0 || months[index - 1].jy !== month.jy;
-                const columns = WEEKDAYS.length;
-
-                return (
-                  <div
-                    key={monthKey(month)}
-                    className="flex min-w-0 flex-col gap-1.5"
-                    style={{ flex: "1 1 0", minWidth: columns * COLUMN_MIN }}
-                  >
-                    {/* Top axis — one letter per weekday */}
-                    <div
-                      className="grid gap-[3px]"
-                      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-                    >
-                      {WEEKDAYS.map((weekday) => (
-                        <span
-                          key={weekday.name}
-                          title={weekday.name}
-                          className="text-center text-[10px] font-bold leading-none text-slate-400 dark:text-slate-500"
-                        >
-                          {weekday.letter}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Day blocks */}
-                    <div
-                      className="grid gap-[3px]"
-                      style={{
-                        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                        gridTemplateRows: `repeat(${grid.rows}, auto)`,
-                      }}
-                    >
-                      {grid.cells.map((day, cellIndex) => {
-                        if (day === null) {
-                          return (
-                            <span key={cellIndex} aria-hidden="true" className={DAY_CELL} />
-                          );
-                        }
-
-                        const hasEvent = eventDays.has(dayKey(month.jy, month.jm, day));
-                        const isToday = todayKey === dayKey(month.jy, month.jm, day);
-                        const isPast = dayMs({ jy: month.jy, jm: month.jm, jd: day }) < todayMs;
-                        const label = `${toFa(day)} ${monthName(month)} ${toFa(month.jy)} — ${
-                          hasEvent ? "رویداد دارد" : "بدون رویداد"
-                        }${isToday ? " (امروز)" : isPast ? " (گذشته)" : ""}`;
-
-                        const style = isPast
-                          ? hasEvent
-                            ? PAST_EVENT_STYLE
-                            : PAST_EMPTY_STYLE
-                          : isToday
-                            ? TODAY_STYLE
-                            : hasEvent
-                              ? EVENT_STYLE
-                              : EMPTY_STYLE;
-
-                        return (
-                          <span
-                            key={cellIndex}
-                            role="img"
-                            aria-label={label}
-                            title={label}
-                            className={`${DAY_CELL} ${style}`}
-                          >
-                            {toFa(day)}
-                          </span>
-                        );
-                      })}
-                    </div>
-
-                    {/* Month name — under the sheet */}
-                    <span className="text-center text-[11px] font-bold leading-4 text-slate-500 dark:text-slate-400">
-                      {monthName(month)}
-                      {showYear ? ` ${toFa(month.jy)}` : ""}
-                    </span>
-                  </div>
-                );
-              })}
+    <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      {/* Tinted header — the calendar reads as its own little dashboard card. */}
+      <div className="border-b border-slate-100 bg-gradient-to-l from-blue-50 via-white to-indigo-50 px-4 py-4 dark:border-slate-800 dark:from-blue-950/30 dark:via-slate-900 dark:to-indigo-950/30 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-white text-blue-600 shadow-sm ring-1 ring-blue-100 dark:bg-slate-800 dark:text-blue-300 dark:ring-blue-900/50">
+              <CalendarDays className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                نمای کلی رویدادها
+              </h2>
+              <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+                چهار ماه پیشِ رو؛ سبز امروز، آبی روزِ رویداد و روزهای گذشته کمرنگاند.
+              </p>
             </div>
           </div>
 
-          {/* Custom scroller, bottom right — the native bar stays hidden. */}
-          {view.scrollable && (
-            <div className="mt-3 flex">
-              <div
-                role="scrollbar"
-                aria-orientation="horizontal"
-                aria-controls={scrollerId}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={view.value}
-                aria-label="جابه‌جایی افقی نمای تقویم"
-                tabIndex={0}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerEnd}
-                onPointerCancel={handlePointerEnd}
-                onKeyDown={handleKeyDown}
-                style={{ width: TRACK_W }}
-                className="relative ml-auto h-2 cursor-grab touch-none rounded-full bg-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 active:cursor-grabbing dark:bg-slate-800"
+          {/* Legend as small chips instead of a bare colour row. */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {legend.map((item) => (
+              <span
+                key={item.label}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400"
               >
-                <span
-                  className="absolute inset-y-0.5 rounded-full bg-slate-400 dark:bg-slate-500"
-                  style={{ width: view.thumb, left: view.offset }}
-                />
+                <span className={`${SWATCH} ${item.style}`} aria-hidden="true" />
+                {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="px-3 py-4 sm:px-5 sm:py-5">
+        {/* Strip — filled in after hydration, once `today` is known. */}
+        {today ? (
+          <>
+            <div
+              id={scrollerId}
+              ref={stripRef}
+              onScroll={measure}
+              className="overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <div className="flex w-full gap-2.5">
+                {months.map((month) => {
+                  const grid = monthGrid(month);
+                  const columns = WEEKDAYS.length;
+                  const count = monthCounts.get(monthKey(month)) ?? 0;
+
+                  return (
+                    <div
+                      key={monthKey(month)}
+                      className="flex min-w-0 flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 shadow-sm dark:border-slate-700 dark:bg-slate-950/40"
+                      style={{
+                        flex: "1 1 0",
+                        minWidth: columns * COLUMN_MIN + 20,
+                      }}
+                    >
+                      {/* Month title + its event count */}
+                      <div className="flex min-w-0 items-center justify-between gap-1 px-0.5">
+                        <span className="min-w-0 truncate text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                          {monthName(month)}
+                          <span className="ms-1 font-bold text-slate-400 dark:text-slate-500">
+                            {toFa(month.jy)}
+                          </span>
+                        </span>
+                        {count > 0 && (
+                          <span className="shrink-0 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-extrabold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                            {toFa(count)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Top axis — one letter per weekday */}
+                      <div
+                        className="grid gap-[3px] rounded-md bg-white px-1 py-1 dark:bg-slate-900"
+                        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+                      >
+                        {WEEKDAYS.map((weekday, weekdayIndex) => (
+                          <span
+                            key={weekday.name}
+                            title={weekday.name}
+                            className={`text-center text-[10px] font-bold leading-none ${
+                              weekdayIndex === WEEKDAYS.length - 1
+                                ? "text-rose-500 dark:text-rose-400"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            {weekday.letter}
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Day blocks */}
+                      <div
+                        className="grid gap-[3px]"
+                        style={{
+                          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                          gridTemplateRows: `repeat(${grid.rows}, auto)`,
+                        }}
+                      >
+                        {grid.cells.map((day, cellIndex) => {
+                          if (day === null) {
+                            return (
+                              <span key={cellIndex} aria-hidden="true" className={DAY_CELL} />
+                            );
+                          }
+
+                          const dayId = dayKey(month.jy, month.jm, day);
+                          const hasEvent = eventDays.has(dayId);
+                          const isToday = todayKey === dayId;
+                          const isPast = dayMs({ jy: month.jy, jm: month.jm, jd: day }) < todayMs;
+                          const titles = eventTitles.get(dayId) ?? [];
+                          const label = `${toFa(day)} ${monthName(month)} ${toFa(month.jy)} — ${
+                            titles.length ? `رویداد: ${titles.join("، ")}` : "بدون رویداد"
+                          }${isToday ? " (امروز)" : isPast ? " (گذشته)" : ""}`;
+
+                          const style = isPast
+                            ? hasEvent
+                              ? PAST_EVENT_STYLE
+                              : PAST_EMPTY_STYLE
+                            : isToday
+                              ? TODAY_STYLE
+                              : hasEvent
+                                ? EVENT_STYLE
+                                : EMPTY_STYLE;
+
+                          return (
+                            <span
+                              key={cellIndex}
+                              role="img"
+                              aria-label={label}
+                              title={label}
+                              className={`${DAY_CELL} ${style}`}
+                            >
+                              {toFa(day)}
+                              {hasEvent && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute bottom-[2px] h-[3px] w-[3px] rounded-full ${
+                                    isPast ? "bg-blue-500 dark:bg-blue-300" : "bg-white/90"
+                                  }`}
+                                />
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          )}
-        </>
-      ) : (
-        <div className="h-[210px]" aria-hidden="true" />
-      )}
+
+            {/* Custom scroller, bottom right — the native bar stays hidden. */}
+            {view.scrollable && (
+              <div className="mt-4 flex items-center gap-3">
+                <span className="hidden text-[10px] font-bold text-slate-400 sm:inline dark:text-slate-500">
+                  جابهجایی
+                </span>
+                <div
+                  role="scrollbar"
+                  aria-orientation="horizontal"
+                  aria-controls={scrollerId}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={view.value}
+                  aria-label="جابهجایی افقی نمای تقویم"
+                  tabIndex={0}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerEnd}
+                  onPointerCancel={handlePointerEnd}
+                  onKeyDown={handleKeyDown}
+                  style={{ width: TRACK_W }}
+                  className="relative ml-auto h-2.5 cursor-grab touch-none rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 active:cursor-grabbing dark:bg-slate-800 dark:ring-slate-700"
+                >
+                  <span
+                    className="absolute inset-y-0.5 rounded-full bg-gradient-to-l from-blue-500 to-indigo-500 shadow-sm"
+                    style={{ width: view.thumb, left: view.offset }}
+                  />
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="h-[244px]" aria-hidden="true" />
+        )}
+      </div>
     </section>
   );
 }

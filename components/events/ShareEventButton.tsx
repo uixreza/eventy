@@ -4,8 +4,8 @@ import { Share2 } from "lucide-react";
 import { sileo } from "sileo";
 
 /**
- * Copies an event link. The detail page uses the exact address in the bar;
- * list cards pass the event slug so they never share the /events URL.
+ * Copies an event link. Callers pass the short `/e/<token>` address, so the
+ * copied link stays short even while the browser shows the canonical slug URL.
  */
 type ShareEventButtonProps = {
   title: string;

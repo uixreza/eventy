@@ -48,6 +48,7 @@ export function fetchPublishedEvents() {
   return getJson<EventListData>("/api/events");
 }
 
-export function fetchEventBySlug(slug: string) {
-  return getJson<EventDetailData | null>(`/api/events/${encodeURIComponent(slug)}`);
+/** `GET /api/e/[token]` — the short-URL detail payload for `/e/[token]`. */
+export function fetchEventByToken(token: string) {
+  return getJson<EventDetailData | null>(`/api/e/${encodeURIComponent(token)}`);
 }

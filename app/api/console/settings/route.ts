@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { io } from "next/cache";
 import { readSitePricing } from "@/lib/pricing";
+import { readSiteConfig } from "@/lib/site-config";
 import { getSession } from "@/lib/session";
 
 /**
@@ -17,5 +18,8 @@ export async function GET() {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  return NextResponse.json({ pricing: await readSitePricing() });
+  return NextResponse.json({
+    pricing: await readSitePricing(),
+    config: await readSiteConfig(),
+  });
 }

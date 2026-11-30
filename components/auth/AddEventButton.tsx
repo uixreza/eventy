@@ -26,6 +26,7 @@ import {
   isValidNationalId,
   normalizeDigits,
   normalizeName,
+  safeDestination,
 } from "@/lib/auth-flow";
 import { toFa } from "@/lib/utils";
 import { BrandMark } from "@/components/layout/BrandMark";
@@ -79,6 +80,18 @@ function faClock(totalSeconds: number): string {
   return toFa(`${m}:${String(s).padStart(2, "0")}`);
 }
 
+/** The four-colour Google mark, drawn inline so no icon package is needed. */
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4">
+      <path fill="#4285F4" d="M21.6 12.23c0-.68-.06-1.35-.18-2H12v3.78h5.38a4.6 4.6 0 0 1-2 3.02v2.5h3.24c1.9-1.75 2.98-4.32 2.98-7.3Z" />
+      <path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.44l-3.24-2.5c-.9.6-2.05.96-3.38.96-2.6 0-4.8-1.76-5.59-4.13H3.07v2.58A10 10 0 0 0 12 22Z" />
+      <path fill="#FBBC05" d="M6.41 13.89a6 6 0 0 1 0-3.78V7.53H3.07a10 10 0 0 0 0 8.94l3.34-2.58Z" />
+      <path fill="#EA4335" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87A10 10 0 0 0 3.07 7.53l3.34 2.58C7.2 7.74 9.4 5.98 12 5.98Z" />
+    </svg>
+  );
+}
+
 /**
  * The sign-in / sign-up modal (phone → OTP → profile).
  *
@@ -89,10 +102,13 @@ function faClock(totalSeconds: number): string {
 export function AuthModal({
   onClose,
   onSuccess,
+  googleNext,
 }: {
   onClose: () => void;
   /** Called right after a successful sign-in, when provided. */
   onSuccess?: () => void;
+  /** Where a Google sign-in should return after collecting the phone. */
+  googleNext?: string;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("phone");
@@ -102,10 +118,26 @@ export function AuthModal({
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const [pending, setPending] = useState(false);
   const [profile, setProfile] = useState({ name: "", nationalId: "", birthDate: "" });
+  const [googleAvailable, setGoogleAvailable] = useState(false);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
   /* The modal portals into `document.body`, so it can only render after
      hydration — the auth page mounts it open, including during SSR. */
   const mounted = useSyncExternalStore(subscribeOnce, clientOnly, serverOnly);
+
+  /* Auth.js publishes configured providers; this keeps the button honest when
+     Google credentials are absent instead of sending users to a broken flow. */
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/providers", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((providers: Record<string, unknown> | null) => {
+        if (active) setGoogleAvailable(Boolean(providers?.google));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /* On phones the dialog becomes a bottom sheet (banner hidden, slides up). */
   const isSheet =
@@ -183,6 +215,25 @@ export function AuthModal({
       ),
       duration: result.devCode ? 30_000 : undefined,
     });
+  }
+
+  /** Hands the user to Google. A fresh Google account returns to the phone
+      step; an already-linked account goes straight to its destination. */
+  async function handleGoogleLogin() {
+    if (pending || !googleAvailable) return;
+    setPending(true);
+    try {
+      const next = safeDestination(googleNext ?? "/dashboard");
+      await signIn("google", {
+        callbackUrl: `/auth/google/phone?next=${encodeURIComponent(next)}`,
+      });
+    } catch {
+      setPending(false);
+      sileo.error({
+        title: "ورود با Google ممکن نشد",
+        description: "ارتباط با سرور برقرار نشد؛ چند لحظه دیگر دوباره تلاش کنید.",
+      });
+    }
   }
 
   /** Shared exit: the session cookie is set — hand over to the caller (the
@@ -550,6 +601,28 @@ export function AuthModal({
                       </>
                     )}
                   </button>
+
+                  <div className="mt-6 flex items-center gap-3" aria-hidden="true">
+                    <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+                    <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500">یا</span>
+                    <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={pending || !googleAvailable}
+                    title={googleAvailable ? "ورود با حساب Google" : "ورود با Google در این محیط تنظیم نشده است"}
+                    className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white py-3 text-sm font-bold text-slate-700 shadow-sm transition-all duration-200 hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                  >
+                    <GoogleMark />
+                    ورود با Google
+                  </button>
+                  {!googleAvailable && (
+                    <p className="mt-2 text-center text-[10px] text-slate-400 dark:text-slate-500">
+                      ورود با Google در این محیط فعال نیست.
+                    </p>
+                  )}
                 </motion.form>
               ) : step === "otp" ? (
                 <motion.form

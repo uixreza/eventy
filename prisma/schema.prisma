@@ -24,6 +24,13 @@ model User {
   nationalId String
   /// Stored as a date only — the day of birth, no time component.
   birthDate  DateTime  @db.Date
+  /// Google sign-in link. Phone accounts keep this `null`.
+  googleId String? @unique
+  /// Google account email, kept so a returning Google user is recognisable.
+  email    String? @unique
+  /// True only after an OTP was typed for this number. Google sign-ups start
+  /// false until the user proves the phone in settings; event creation checks it.
+  phoneVerified Boolean @default(false)
   role       Role      @default(USER)
   /// Set the moment an admin blocks the account — `null` means active.
   /// A banned person can no longer sign in or open their dashboard.
@@ -85,8 +92,10 @@ enum RegistrationStatus {
 /// kept as the person who typed it). `lib/jalali.ts` converts on both edges.
 model Event {
   id                   String      @id @default(cuid())
-  /// URL segment of `/events/[slug]` — unique, built from the title.
+  /// Legacy URL segment of `/events/[slug]` — kept for redirects and admin display.
   slug                 String      @unique
+  /// Public short URL token: `/e/[token]`. Generated, case-sensitive, never an id.
+  token                String      @unique
   title                String
   /// One-line teaser used on cards.
   summary              String      @default("")
@@ -278,6 +287,26 @@ model OtpCode {
   @@index([phone, createdAt])
 }
 
+/**
+ * Short-lived handoff between a fresh Google sign-in and the phone/profile
+ * step that follows it. The OAuth profile never reaches the browser as a
+ * trusted value: it is written here server-side, and both the completion
+ * action and the follow-up credentials sign-in look it up by this token.
+ */
+model GoogleOnboarding {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  sub       String
+  email     String?
+  name      String?
+  expiresAt DateTime
+  /// Set once the local user has been created and signed in.
+  consumedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([sub, createdAt])
+}
+
 /// A one-off message an admin writes in `/console` and broadcasts to every
 /// visitor of the site. The row is only the *record*: delivery is per person
 /// (`components/layout/BroadcastToaster.tsx` fetches the newest rows on load
@@ -323,6 +352,18 @@ model SitePricing {
   /// Price shown next to the wizard's promotion toggle, in Toman.
   promotionPrice Int      @default(250000)
   updatedAt      DateTime @updatedAt
+}
+
+/// The contact and event-limit row edited in `/console/settings`. A fixed id
+/// keeps it a singleton like `SitePricing`; a missing row reads as the defaults
+/// below, and an admin save upserts it.
+model SiteConfig {
+  id String @id @default("primary")
+  /// Support number shown to visitors; kept as typed so formatting survives.
+  supportPhone String @default("۰۲۱-۹۱۰۰۱۲۳۴")
+  /// Platform-wide cap for the number of people joining one event.
+  maxJoinNumber Int @default(500)
+  updatedAt DateTime @updatedAt
 }
 
 /// One row per event category shown on the site and managed in

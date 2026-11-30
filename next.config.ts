@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
+import { getLegacyEventRedirects } from "./lib/legacy-redirects";
 
 const nextConfig: NextConfig = {
+  /* Permanent 308s for slugs that already have a token at build time. The
+     `/events/[slug]` page resolves newer rows at request time. */
+  async redirects() {
+    return getLegacyEventRedirects();
+  },
   /* config options here */
   experimental: {
     agentFeedback: true,

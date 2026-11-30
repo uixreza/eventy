@@ -3,36 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence } from "framer-motion";
+import { safeDestination } from "@/lib/auth-flow";
 import { BrandMark } from "@/components/layout/BrandMark";
 import { AuthModal } from "./AddEventButton";
-
-const PROTECTED_PREFIXES = ["/dashboard", "/console"] as const;
-
-/**
- * `proxy.ts` sends signed-out visitors here with the protected URL in `next`.
- * Only internal dashboard/console destinations are accepted, so the parameter
- * can never become an open redirect.
- */
-function safeDestination(raw: string | undefined): string {
-  if (!raw) return "/dashboard";
-
-  let value = raw;
-  try {
-    value = decodeURIComponent(raw);
-  } catch {
-    return "/dashboard";
-  }
-
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
-    return "/dashboard";
-  }
-
-  const pathname = value.split("?")[0];
-  const allowed = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-  return allowed ? value : "/dashboard";
-}
 
 export default function AuthHandoff({ next }: { next?: string }) {
   const [open, setOpen] = useState(true);
@@ -69,6 +42,7 @@ export default function AuthHandoff({ next }: { next?: string }) {
         {open && (
           <AuthModal
             onClose={() => setOpen(false)}
+            googleNext={destination}
             /* A hard navigation guarantees the just-set session cookie is
                present when `proxy.ts` checks the protected destination. */
             onSuccess={() => window.location.assign(destination)}

@@ -32,11 +32,21 @@ export const getSession = cache(async () => {
 
   const row = await prisma.user.findUnique({
     where: { id },
-    select: { name: true, role: true, bannedAt: true },
+    select: { name: true, role: true, phoneVerified: true, bannedAt: true },
   });
   if (!row || row.bannedAt) return null;
 
-  return { ...session, user: { ...session.user, name: row.name, role: row.role } };
+  return {
+    ...session,
+    user: {
+      ...session.user,
+      name: row.name,
+      role: row.role,
+      /* The row is the source of truth: a phone proved a moment ago in
+         settings counts immediately, even if the JWT was minted earlier. */
+      phoneVerified: row.phoneVerified,
+    },
+  };
 });
 
 /**

@@ -16,6 +16,7 @@ import {
 import { eventStatusMeta, type EventDetails } from "@/lib/data";
 import type { EventCard } from "@/lib/event-types";
 import { eventImageUrl } from "@/lib/event-images";
+import { eventShareHref } from "@/lib/event-url";
 import { eventMapCenter } from "@/lib/map";
 import { faPrice, toFa } from "@/lib/utils";
 import EventMap from "@/components/maps/EventMap";
@@ -301,7 +302,7 @@ export default function EventDetail({ event, details, similar, action, isOwner }
 
               {/* Sharing and reporting sit with the other visitor actions. */}
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <ShareEventButton title={event.title} />
+                <ShareEventButton title={event.title} href={eventShareHref(event.token)} />
                 <ReportEventButton
                   eventId={event.id}
                   eventTitle={event.title}

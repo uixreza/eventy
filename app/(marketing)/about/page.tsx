@@ -1,13 +1,16 @@
-import type { Metadata } from "next";
+import { connection } from "next/server";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Code2, GraduationCap, Sparkles, Users } from "lucide-react";
+import { createSeoMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = createSeoMetadata({
   title: "درباره ما",
   description:
-    "رضا کمالی، معلم زبان انگلیسی و برنامه نویس با بیش از ۱۰ سال تجربه، بنیانگذار Kooja؛ بستری ساده برای گردهم آوردن آدمهایی از نقاط مختلف ایران",
-};
+    "رضا کمالی، بنیانگذار Kooja؛ بستری ساده برای گردهم آوردن آدمهایی از نقاط مختلف ایران.",
+  path: "/about",
+  keywords: ["درباره ما", "رضا کمالی", "Kooja"],
+});
 
 const highlights = [
   {
@@ -36,7 +39,12 @@ const highlights = [
   },
 ];
 
-export default function AboutPage() {
+/* Public pages render on every request: no static shell, no prerendered HTML. */
+export const instant = false;
+
+export default async function AboutPage() {
+  await connection();
+
   return (
     <div className="mx-auto max-w-5xl px-4 pb-16 pt-28 sm:px-6 sm:pt-32 lg:px-8">
       {/* ── Page heading ─────────────────────────────────────── */}

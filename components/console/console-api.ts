@@ -7,6 +7,7 @@ import type { AdminEventReport } from "@/lib/event-report-types";
 import type { ConsoleEventDetail, ConsoleEventRow } from "@/lib/event-types";
 import type { SitePricingData } from "@/lib/pricing-types";
 import type { ConsoleReports } from "@/lib/report-types";
+import type { SiteConfigData } from "@/lib/site-config-types";
 import type { TicketsResponse } from "@/lib/ticket-types";
 import type { ConsoleUserDetail, ConsoleUserRow } from "@/lib/user-types";
 
@@ -60,9 +61,11 @@ export function fetchConsoleAds() {
   return getJson<{ announcement: SiteAnnouncementData }>("/api/console/ads");
 }
 
-/** `GET /api/console/settings` — the live prices edited by the admin. */
+/** `GET /api/console/settings` — the live prices and contact/limit row. */
 export function fetchConsoleSettings() {
-  return getJson<{ pricing: SitePricingData }>("/api/console/settings");
+  return getJson<{ pricing: SitePricingData; config: SiteConfigData }>(
+    "/api/console/settings",
+  );
 }
 
 /** `GET /api/console/overview` — the home page's live numbers. */

@@ -11,6 +11,8 @@ export type EventDetails = {
   about: string[];
   highlights: string[];
   agenda: EventAgendaItem[];
+  /** ISO start time, used by structured data on the public event page. */
+  startsAt?: string;
 };
 
 /** Long-form copy for the /events/[slug] detail page, keyed by slug. */

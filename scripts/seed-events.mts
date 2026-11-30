@@ -12,6 +12,7 @@ import { toGregorian } from "jalaali-js";
 import { browseEventDetails } from "../lib/event-copy.ts";
 import { eventMapCenter } from "../lib/map.ts";
 import { seedEvents } from "../lib/seed-events.ts";
+import { withUniqueTokenRetry } from "../lib/event-token.ts";
 
 const prisma = new PrismaClient();
 
@@ -68,7 +69,9 @@ try {
       await prisma.event.update({ where: { id: existing.id }, data });
       updated += 1;
     } else {
-      await prisma.event.create({ data: { ...data, slug: event.slug } });
+      await withUniqueTokenRetry((token) =>
+        prisma.event.create({ data: { ...data, slug: event.slug, token } }),
+      );
       created += 1;
     }
   }

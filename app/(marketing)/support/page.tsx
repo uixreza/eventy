@@ -1,12 +1,15 @@
-import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Clock, Headset, Mail, MessageSquare, Phone } from "lucide-react";
 import SupportForm from "@/components/support/SupportForm";
+import { createSeoMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = createSeoMetadata({
   title: "پشتیبانی",
   description:
-    "تماس با پشتیبانی Kooja؛ ایمیل، تلفن و فرم پیام برای پیگیری ثبت‌نام، پرداخت و برگزاری رویدادها",
-};
+    "تماس با پشتیبانی Kooja؛ ایمیل، تلفن و فرم پیام برای پیگیری ثبت نام، پرداخت و برگزاری رویدادها.",
+  path: "/support",
+  keywords: ["پشتیبانی", "تماس با ما", "Kooja"],
+});
 
 const channels = [
   {
@@ -35,7 +38,12 @@ const channels = [
   },
 ];
 
-export default function SupportPage() {
+/* Public pages render on every request: no static shell, no prerendered HTML. */
+export const instant = false;
+
+export default async function SupportPage() {
+  await connection();
+
   return (
     <div className="mx-auto max-w-4xl px-4 pb-16 pt-28 sm:px-6 sm:pt-32 lg:px-8">
       {/* ── Page heading ─────────────────────────────────────── */}

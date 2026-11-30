@@ -19,6 +19,7 @@ import {
   type EventModerationInput,
   type EventModerationOutcome,
 } from "@/lib/event-moderation";
+import { withUniqueTokenRetry } from "@/lib/event-token";
 import { isValidMapPoint } from "@/lib/map";
 import {
   publishEventsChanged,
@@ -451,7 +452,13 @@ async function rollbackUploads(keys: string[]): Promise<void> {
 /** The signed-in user, or `null`. */
 async function currentUser() {
   const session = await getSession();
-  return session?.user?.id ? { id: session.user.id, name: session.user.name ?? "" } : null;
+  return session?.user?.id
+    ? {
+        id: session.user.id,
+        name: session.user.name ?? "",
+        phoneVerified: session.user.phoneVerified,
+      }
+    : null;
 }
 
 /** Agenda titles for the moderation payload; the stored column is JSON. */
@@ -556,6 +563,15 @@ export async function createEvent(form: FormData): Promise<EventActionResult> {
   if (!user) {
     return { ok: false, error: "نشست شما به پایان رسیده است؛ دوباره وارد شوید." };
   }
+  /* Authoritative gate: a phone saved during Google sign-up is not proof of
+     ownership. Until an OTP is typed in settings, no event request is stored
+     — a disabled button in the wizard is only the friendly side of this. */
+  if (!user.phoneVerified) {
+    return {
+      ok: false,
+      error: "برای ثبت رویداد، ابتدا شماره موبایل خود را در تنظیمات حساب تأیید کنید.",
+    };
+  }
 
   const parsed = parseEventForm(form);
   if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -567,33 +583,37 @@ export async function createEvent(form: FormData): Promise<EventActionResult> {
   const uploadedKeys: string[] = [];
   try {
     const images = await uploadNewImages(value.images, parsed.files, uploadedKeys);
-    const event = await prisma.event.create({
-      data: {
-        slug: await uniqueSlug(value.title),
-        title: value.title,
-        summary: value.description.slice(0, 140),
-        description: value.description,
-        category: value.category,
-        city: value.city,
-        venue: value.venue,
-        latitude: value.latitude,
-        longitude: value.longitude,
-        mode: value.mode,
-        onlineUrl: value.onlineUrl,
-        startsAt: value.startsAt,
-        capacity: value.capacity,
-        highlights: value.highlights,
-        agenda: value.agenda,
-        price: value.price,
-        coverGradient: value.coverGradient,
-        images,
-        needsPhotographyTeam: value.needsPhotographyTeam,
-        promoted: value.promoted,
-        status: "PENDING",
-        organizerId: user.id,
-        organizerName: user.name,
-      },
-    });
+    const slug = await uniqueSlug(value.title);
+    const event = await withUniqueTokenRetry((token) =>
+      prisma.event.create({
+        data: {
+          token,
+          slug,
+          title: value.title,
+          summary: value.description.slice(0, 140),
+          description: value.description,
+          category: value.category,
+          city: value.city,
+          venue: value.venue,
+          latitude: value.latitude,
+          longitude: value.longitude,
+          mode: value.mode,
+          onlineUrl: value.onlineUrl,
+          startsAt: value.startsAt,
+          capacity: value.capacity,
+          highlights: value.highlights,
+          agenda: value.agenda,
+          price: value.price,
+          coverGradient: value.coverGradient,
+          images,
+          needsPhotographyTeam: value.needsPhotographyTeam,
+          promoted: value.promoted,
+          status: "PENDING",
+          organizerId: user.id,
+          organizerName: user.name,
+        },
+      }),
+    );
 
     updateTag("events");
     updateTag(`event:${event.id}`);

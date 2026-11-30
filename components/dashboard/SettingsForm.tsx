@@ -14,6 +14,7 @@ import {
   normalizeName,
 } from "@/lib/auth-flow";
 import { shamsiMonths, toFa } from "@/lib/utils";
+import PhoneVerification from "@/components/dashboard/PhoneVerification";
 
 /** What `app/dashboard/settings/page.tsx` read out of the database. */
 export type SettingsInitial = {
@@ -21,6 +22,7 @@ export type SettingsInitial = {
   phone: string;
   nationalId: string;
   birth: { year: number; month: number; day: number };
+  phoneVerified: boolean;
 };
 
 /** Shamsi year of today, so the birth-year list never goes stale. */
@@ -46,6 +48,7 @@ export default function SettingsForm({ initial }: { initial: SettingsInitial }) 
   const [fullName, setFullName] = useState(initial.fullName);
   const [birth, setBirth] = useState(initial.birth);
   const [nationalId, setNationalId] = useState(initial.nationalId);
+  const [phoneVerified, setPhoneVerified] = useState(initial.phoneVerified);
 
   /* 13 to 120 years old — same window `isValidBirthDate` enforces. */
   const birthYears = Array.from(
@@ -158,6 +161,11 @@ export default function SettingsForm({ initial }: { initial: SettingsInitial }) 
             <p id="settings-phone-hint" className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
               شماره پس از تایید هویت، برای امنیت حساب تغییر نمی‌کند.
             </p>
+            <PhoneVerification
+              phone={initial.phone}
+              verified={phoneVerified}
+              onVerified={() => setPhoneVerified(true)}
+            />
           </div>
 
           {/* Date of birth — Shamsi */}

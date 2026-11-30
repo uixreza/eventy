@@ -13,5 +13,8 @@ export async function GET() {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  return NextResponse.json({ name: session.user.name ?? "" });
+  return NextResponse.json({
+    name: session.user.name ?? "",
+    phoneVerified: session.user.phoneVerified,
+  });
 }

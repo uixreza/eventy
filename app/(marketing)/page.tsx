@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Hero from "@/components/landing/Hero";
 import TopAnnouncement from "@/components/landing/TopAnnouncement";
 import SiteBanner from "@/components/landing/SiteBanner";
@@ -12,8 +13,22 @@ import { getSiteAnnouncement } from "@/lib/announcement";
 import { getPublicCategories } from "@/lib/categories";
 import { getHotEvents } from "@/lib/events";
 import { isSiteBannerKey } from "@/lib/site-banner";
+import { createSeoMetadata } from "@/lib/seo";
+
+export const metadata = createSeoMetadata({
+  title: "Kooja | دورهمی‌ها و کشف رویدادها",
+  description:
+    "در Kooja دورهمی، ورکشاپ و همایش مورد علاقهات رو پیدا کن و خیلی ساده ثبت نام کن.",
+  path: "/",
+  keywords: ["کشف رویداد", "دورهمی", "ورکشاپ", "همایش", "Kooja"],
+});
+
+/* Public pages render on every request: no static shell, no prerendered HTML. */
+export const instant = false;
 
 export default async function HomePage() {
+  await connection();
+
   /* The «داغ و برگزیده» grid is the database's nearest published events —
      same tagged cache the rest of the site invalidates on every mutation.
      The hero's topic picker reads the same visible category rows as the grid. */

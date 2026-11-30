@@ -41,6 +41,7 @@ import type {
 type EventRow = {
   id: string;
   slug: string;
+  token: string;
   title: string;
   summary: string;
   category: string;
@@ -93,6 +94,7 @@ function toCard(
   return {
     id: event.id,
     slug: event.slug,
+    token: event.token,
     title: event.title,
     summary: event.summary,
     category: event.category,
@@ -201,23 +203,24 @@ function parseAgenda(value: unknown): EventAgendaItem[] {
   });
 }
 
+type EventDetailResult = {
+  event: EventCard;
+  details: EventDetails;
+  isOwner: boolean;
+};
+
 /**
- * One event, by its URL slug, with the copy its page renders.
- *
- * This read is intentionally **not** cached. The slug page is the public face
- * of the event row: an edit in the form, an admin approval, or a direct
- * database change must show up on the very next visit. `description` carries
- * the long-form about text (the seed script writes it there), while
- * `highlights` and `agenda` are the lists the organizer typed into the wizard.
- * `viewerId`, when supplied, is used only to answer whether that person owns
- * the event — the organizer id itself never leaves this module.
+ * One published event with the copy its page renders, found by slug or by the
+ * short token. This read is intentionally **not** cached: an edit, an admin
+ * approval, or a direct database change must show up on the very next visit.
+ * `viewerId` is used only to answer whether that person owns the event.
  */
-export async function getEventBySlug(
-  slug: string,
+async function findEventDetail(
+  where: { slug: string } | { token: string },
   viewerId?: string,
-): Promise<{ event: EventCard; details: EventDetails; isOwner: boolean } | null> {
+): Promise<EventDetailResult | null> {
   const event = await prisma.event.findFirst({
-    where: { slug, status: "PUBLISHED" },
+    where: { ...where, status: "PUBLISHED" },
   });
   if (!event) return null;
 
@@ -234,6 +237,7 @@ export async function getEventBySlug(
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
   const details: EventDetails = {
+    startsAt: event.startsAt.toISOString(),
     about: [
       `«${event.title}» توسط ${event.organizerName} در ${event.venue} شهر ${event.city} برگزار می‌شود.`,
       ...(paragraphs.length > 0 ? paragraphs : event.summary ? [event.summary] : []),
@@ -248,6 +252,16 @@ export async function getEventBySlug(
     details,
     isOwner: Boolean(viewerId && event.organizerId === viewerId),
   };
+}
+
+/** Legacy detail read, kept for `/events/[slug]` redirect resolution and APIs. */
+export function getEventBySlug(slug: string, viewerId?: string): Promise<EventDetailResult | null> {
+  return findEventDetail({ slug }, viewerId);
+}
+
+/** Public short-URL detail read for `/e/[token]` and its API. */
+export function getEventByToken(token: string, viewerId?: string): Promise<EventDetailResult | null> {
+  return findEventDetail({ token }, viewerId);
 }
 
 /**

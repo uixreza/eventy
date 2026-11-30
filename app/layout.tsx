@@ -5,6 +5,7 @@ import { Toaster } from "sileo";
 import AuthSessionProvider from "@/components/auth/SessionProvider";
 import BroadcastToaster from "@/components/layout/BroadcastToaster";
 import { LocationProvider } from "@/components/layout/LocationProvider";
+import { getSiteUrl } from "@/lib/seo";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
@@ -37,12 +38,35 @@ const dana = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
   title: {
     default: "Kooja | دورهمی‌ها و کشف رویدادها",
     template: "%s | Kooja",
   },
   description:
     "Kooja؛ جایی برای دورهمی‌های واقعی، شبکه‌سازی و کشف رویدادها در ایران.",
+  applicationName: "Kooja",
+  keywords: ["Kooja", "رویداد", "دورهمی", "شبکه سازی", "ورکشاپ", "همایش"],
+  openGraph: {
+    type: "website",
+    siteName: "Kooja",
+    locale: "fa_IR",
+    images: ["/assets/images/hero.webp"],
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

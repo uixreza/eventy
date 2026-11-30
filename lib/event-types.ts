@@ -70,7 +70,10 @@ export const registrationStateMeta: Record<
 /** An event as the public pages show it. */
 export type EventCard = {
   id: string;
+  /** Legacy URL segment — kept out of public links. */
   slug: string;
+  /** Short URL token used by `/e/[token]`. */
+  token: string;
   title: string;
   summary: string;
   category: string;
@@ -169,6 +172,23 @@ export type EnrolledEvent = {
   ticket: string | null;
   reminder: boolean;
   isPast: boolean;
+};
+
+/**
+ * The authoritative data used to paint a participant's PDF ticket. It comes
+ * from a protected API read, never from the envelope passed to the card, so
+ * the printed code and the signed QR always agree with the database.
+ */
+export type TicketPdfData = {
+  registrationId: string;
+  title: string;
+  ticketCode: string;
+  dateTime: string;
+  venue: string;
+  status: RegistrationState;
+  eventStatus: EventLifecycle;
+  /** Absolute `/verify/<signed token>` URL encoded in the QR code. */
+  verifyUrl: string;
 };
 
 /** Result of the last OpenAI moderation pass, shown in the console. */
