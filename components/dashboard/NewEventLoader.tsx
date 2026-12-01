@@ -14,21 +14,27 @@ import { useServerData } from "@/components/dashboard/useServerData";
 export default function NewEventLoader({
   categoryIcons,
   promotionPrice,
+  fresh = false,
 }: {
   categoryIcons: Record<string, string>;
   promotionPrice: number;
+  fresh?: boolean;
 }) {
   const { data, loaded, failed, reload } = useServerData(fetchOrganizerName);
 
   if (failed) return <DataFetchError onRetry={reload} />;
   if (!loaded || !data) return <WizardSkeleton />;
 
+  /* A `fresh` navigation gets a clean key so a same-route client navigation
+     cannot reuse stale wizard state. The wizard also clears the draft on mount. */
   return (
     <CreateEventWizard
+      key={fresh ? "fresh" : "draft"}
       organizerName={data.name}
       phoneVerified={data.phoneVerified}
       categoryIcons={categoryIcons}
       promotionPrice={promotionPrice}
+      fresh={fresh}
     />
   );
 }

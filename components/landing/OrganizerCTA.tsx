@@ -49,7 +49,7 @@ export default function OrganizerCTA() {
 
               <AddEventButton
                 className="mt-7 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-950/40 transition-all duration-200 hover:bg-blue-500 active:scale-[0.98]"
-                href="/dashboard/events/new"
+                href="/dashboard/events/new?fresh=1"
               >
                 ثبت‌نام به عنوان برگزارکننده
                 <ArrowLeft className="h-4 w-4" />

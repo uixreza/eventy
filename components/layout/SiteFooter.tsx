@@ -105,7 +105,7 @@ export default async function SiteFooter() {
 
               <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                 <Link
-                  href="/dashboard/events/new"
+                  href="/dashboard/events/new?fresh=1"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-blue-700 shadow-lg transition-all duration-200 hover:bg-white/90 active:scale-[0.98]"
                 >
                   ثبت رویداد جدید

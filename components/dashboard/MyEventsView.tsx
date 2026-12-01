@@ -177,7 +177,7 @@ export default function MyEventsView({ hosted, enrolled, onChanged }: MyEventsVi
           </div>
         </div>
         <Link
-          href="/dashboard/events/new"
+          href="/dashboard/events/new?fresh=1"
           className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-md transition-all duration-200 hover:bg-blue-700 active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
@@ -488,7 +488,7 @@ export default function MyEventsView({ hosted, enrolled, onChanged }: MyEventsVi
           </p>
           {tab === TABS[0] && (
             <Link
-              href="/dashboard/events/new"
+              href="/dashboard/events/new?fresh=1"
               className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-all duration-200 hover:bg-blue-700 active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" />

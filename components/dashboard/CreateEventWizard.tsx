@@ -97,7 +97,7 @@ const coverGradients = [
   "from-violet-600 via-fuchsia-500 to-pink-500",
 ];
 
-const DRAFT_KEY = "kooja:create-event:draft:v1";
+export const DRAFT_KEY = "kooja:create-event:draft:v1";
 
 type Draft = {
   title: string;
@@ -125,12 +125,15 @@ export default function CreateEventWizard({
   phoneVerified,
   categoryIcons,
   promotionPrice,
+  fresh = false,
 }: {
   organizerName: string;
   /** Google sign-ups start false until an OTP is typed in settings. */
   phoneVerified: boolean;
   categoryIcons: Record<string, string>;
   promotionPrice: number;
+  /** When true, ignore any saved draft and start with a clean form. */
+  fresh?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -244,6 +247,42 @@ export default function CreateEventWizard({
     const timer = setTimeout(() => {
       if (!active) return;
       try {
+        const startFresh =
+          fresh || new URLSearchParams(window.location.search).get("fresh") === "1";
+        if (startFresh) {
+          localStorage.removeItem(DRAFT_KEY);
+          previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+          previewUrls.current = [];
+          setStep(0);
+          setMaxVisited(0);
+          setTitle("");
+          setCategory("");
+          setDescription("");
+          setDate(shiftedJalaliDate(today, 1));
+          setHour(16);
+          setMinute(0);
+          setDuration(2);
+          setMode("inperson");
+          setVenue("");
+          setMapPoint(eventMapCenter(centralLocation.city));
+          setLink("");
+          setCapacity("");
+          setCapacityUnlimited(false);
+          setHighlights([]);
+          setAgenda([]);
+          setPriceType("free");
+          setPrice("");
+          setPromoted(false);
+          setGradient(coverGradients[Math.floor(Math.random() * coverGradients.length)]);
+          setImages([]);
+          setImageFiles([]);
+          setShowPhotoPrompt(false);
+          setDraggedHighlight(null);
+          setSaveState("saved");
+          setDraftRestored(true);
+          router.replace("/dashboard/events/new", { scroll: false });
+          return;
+        }
         const raw = localStorage.getItem(DRAFT_KEY);
         if (raw) {
           const saved = JSON.parse(raw) as Partial<Draft>;
@@ -279,22 +318,22 @@ export default function CreateEventWizard({
       active = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [fresh, router, today, centralLocation.city]);
 
   useEffect(() => {
-    if (!draftRestored) return;
+    if (!draftRestored || publishing.current) return;
     let active = true;
     const statusTimer = setTimeout(() => {
-      if (active) setSaveState("saving");
+      if (active && !publishing.current) setSaveState("saving");
     }, 0);
     const saveTimer = setTimeout(() => {
-      if (!active) return;
+      if (!active || publishing.current) return;
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
       } catch {
         /* Private browsing can block storage — the wizard still works. */
       }
-      setSaveState("saved");
+      if (active && !publishing.current) setSaveState("saved");
     }, 400);
     return () => {
       active = false;
@@ -524,8 +563,7 @@ export default function CreateEventWizard({
   }
 
   /* ── Submit ─────────────────────────────────────────────────── */
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  function requestPublish() {
     if (!phoneVerified) {
       sileo.warning({
         title: "تأیید شماره موبایل لازم است",
@@ -760,7 +798,7 @@ export default function CreateEventWizard({
         </ol>
       </nav>
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+      <form onSubmit={(e) => e.preventDefault()} className="mt-6 space-y-6">
         {!phoneVerified && (
           <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-900/70 dark:bg-red-950/40">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-red-100 text-red-600 dark:bg-red-900/70 dark:text-red-300">
@@ -1656,7 +1694,8 @@ export default function CreateEventWizard({
                       لغو
                     </Link>
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={requestPublish}
                       disabled={pending || !phoneVerified}
                       className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
@@ -1762,8 +1801,8 @@ export default function CreateEventWizard({
               ذخیره پیشنویس
             </button>
             <button
-              type={isLastStep ? "submit" : "button"}
-              onClick={isLastStep ? undefined : goNext}
+              type="button"
+              onClick={isLastStep ? requestPublish : goNext}
               disabled={pending || (isLastStep && !phoneVerified)}
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-[11px] font-bold text-white shadow-lg shadow-blue-600/30 transition-all hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 sm:text-xs"
             >

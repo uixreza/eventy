@@ -206,7 +206,7 @@ export default function Hero({ categories }: { categories: PublicCategory[] }) {
                 <ArrowLeft className="h-4 w-4" />
               </Link>
               <AddEventButton
-                href="/dashboard/events/new"
+                href="/dashboard/events/new?fresh=1"
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 shadow-xs transition-all duration-200 hover:bg-slate-50 active:scale-95 sm:w-auto dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 ثبت رایگان رویداد
