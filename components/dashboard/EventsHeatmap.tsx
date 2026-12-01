@@ -23,9 +23,8 @@ import { shamsiMonths, toFa } from "@/lib/utils";
  * - the sheet's month name sits at its top, next to a count of its events;
  * - today is emerald, an upcoming day with an event is blue, and every day
  *   before today keeps a faded, inert version of those colours;
- * - the strip is a rolling four-month window — the month before the current
- *   one, this month, and the two ahead of it — that slides forward by itself
- *   as days and months pass;
+ * - the strip is a rolling three-month window — this month and the two ahead
+ *   of it — that slides forward by itself as months pass;
  * - the strip fills the width of the card and is panned with a small drag bar
  *   at the bottom right instead of the native scrollbar.
  */
@@ -137,15 +136,14 @@ function dayMs(date: JalaliDate): number {
 }
 
 /**
- * Months to draw: a rolling window on the present — the month before the
- * current one for a little context, the current one, and the two ahead of it,
- * which is what clients plan for. It comes from the clock alone (no event
- * spreads it), so as days and months pass the whole strip slides forward by
- * itself: last month leaves the left edge, a new month joins the right.
+ * Months to draw: a rolling window on the present — this month and the two
+ * ahead of it, which is what clients plan for. It comes from the clock alone
+ * (no event spreads it), so as months pass the whole strip slides forward by
+ * itself: the oldest month leaves the left edge, a new one joins the right.
  */
 function overviewMonths(today: JalaliMonth): JalaliMonth[] {
   const current = monthIndex(today);
-  return [current - 1, current, current + 1, current + 2].map(fromMonthIndex);
+  return [current, current + 1, current + 2].map(fromMonthIndex);
 }
 
 /**
@@ -350,7 +348,7 @@ export default function EventsHeatmap({ events }: { events: HeatmapEvent[] }) {
                 نمای کلی رویدادها
               </h2>
               <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-                چهار ماه پیشِ رو؛ سبز امروز، آبی روزِ رویداد و روزهای گذشته کمرنگاند.
+                ماه جاری و دو ماه آینده؛ سبز امروز، آبی روزِ رویداد و روزهای گذشته کمرنگاند.
               </p>
             </div>
           </div>
